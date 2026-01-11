@@ -5,7 +5,7 @@
 
 import { GraphStateType } from '../graph/state';
 import { Stage } from '@/types';
-import { callLLMWithJSON } from '../llm/helper';
+import { callLLMWithJSONByAgent } from '../llm/helper';
 import promptManager, { PromptType } from '../prompts';
 import logger from '../logger';
 
@@ -40,7 +40,11 @@ ${JSON.stringify(state.summary[Stage.TECH_STACK], null, 2)}
 明确哪些功能应该放在第一版本，哪些可以延后。
 `;
 
-    const result = await callLLMWithJSON<MVPBoundaryResponse>(systemPrompt, contextMessage);
+    const result = await callLLMWithJSONByAgent<MVPBoundaryResponse>(
+      'mvp', // 使用 mvp 配置：temperature: 0.3, maxTokens: 1500
+      systemPrompt,
+      contextMessage
+    );
 
     logger.agent('MVPBoundary', state.sessionId, 'MVP boundaries defined', {
       mvpFeaturesCount: result.mvpFeatures.length,
@@ -52,8 +56,7 @@ ${JSON.stringify(state.summary[Stage.TECH_STACK], null, 2)}
       ...state.summary,
       [Stage.MVP_BOUNDARY]: {
         mvpFeatures: result.mvpFeatures,
-        futureFeatures: result.futureFeatures,
-        devPlan: result.devPlan,
+        nonGoals: result.futureFeatures,
       },
     };
 
@@ -81,11 +84,12 @@ ${result.recommendation}
       currentStage: Stage.MVP_BOUNDARY,
       needMoreInfo: false, // 直接进入下一阶段生成文档
     };
-  } catch (error: any) {
-    logger.error('MVPBoundary node failed', { sessionId: state.sessionId, error: error.message });
+  } catch (error: unknown) {
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    logger.error('MVPBoundary node failed', { sessionId: state.sessionId, error: errorMessage });
     return {
       response: 'MVP边界定义完成，准备生成开发方案。',
-      currentStage: Stage.SPEC_GENERATION,
+      currentStage: Stage.DOCUMENT_GENERATION,
       needMoreInfo: false,
     };
   }

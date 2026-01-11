@@ -5,7 +5,7 @@
 
 import { GraphStateType } from '../graph/state';
 import { Stage } from '@/types';
-import { callLLM } from '../llm/helper';
+import { callLLMByAgent } from '../llm/helper';
 import promptManager, { PromptType } from '../prompts';
 import logger from '../logger';
 
@@ -27,7 +27,11 @@ ${JSON.stringify(state.summary, null, 2)}
 请按照9章节结构生成完整的Markdown文档。
 `;
 
-    const finalSpec = await callLLM(systemPrompt, contextMessage);
+    const finalSpec = await callLLMByAgent(
+      'spec', // 使用 spec 配置：temperature: 0.2, maxTokens: 4000
+      systemPrompt,
+      contextMessage
+    );
 
     logger.agent('SpecGenerator', state.sessionId, 'Specification document generated', {
       length: finalSpec.length,
@@ -36,7 +40,7 @@ ${JSON.stringify(state.summary, null, 2)}
     // 更新summary
     const updatedSummary = {
       ...state.summary,
-      [Stage.SPEC_GENERATION]: {
+      [Stage.DOCUMENT_GENERATION]: {
         finalSpec,
       },
     };
@@ -49,8 +53,9 @@ ${JSON.stringify(state.summary, null, 2)}
       stop: true,
       needMoreInfo: false,
     };
-  } catch (error: any) {
-    logger.error('SpecGenerator node failed', { sessionId: state.sessionId, error: error.message });
+  } catch (error: unknown) {
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    logger.error('SpecGenerator node failed', { sessionId: state.sessionId, error: errorMessage });
     return {
       response: '文档生成失败，请稍后重试。',
       stop: true,

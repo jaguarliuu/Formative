@@ -3,6 +3,8 @@
  * 用于在浏览器本地存储和管理项目生成历史记录
  */
 
+import { Stage, StageData } from '@/types';
+
 const DB_NAME = 'FormativeDB';
 const DB_VERSION = 1;
 const STORE_NAME = 'sessions';
@@ -13,8 +15,8 @@ export interface SessionRecord {
   createdAt: number;
   updatedAt: number;
   completed: boolean;
-  currentStage: number;
-  stageData: any; // 完整的 StageData
+  currentStage: Stage;
+  stageData: StageData;
 }
 
 class SessionStorage {
@@ -59,7 +61,10 @@ class SessionStorage {
     if (!this.db) {
       await this.init();
     }
-    return this.db!;
+    if (!this.db) {
+      throw new Error('Database initialization failed');
+    }
+    return this.db;
   }
 
   /**

@@ -4,7 +4,7 @@
  */
 
 import { GraphStateType } from '../graph/state';
-import { callLLMWithJSON } from '../llm/helper';
+import { callLLMWithJSONByAgent } from '../llm/helper';
 import promptManager, { PromptType } from '../prompts';
 import logger from '../logger';
 
@@ -42,7 +42,11 @@ ${(state.askedQuestions || []).join('\n')}
 3. 生成的选项要与问题匹配
 `;
 
-    const result = await callLLMWithJSON<AskerResponse>(systemPrompt, contextMessage);
+    const result = await callLLMWithJSONByAgent<AskerResponse>(
+      'asker', // 使用 asker 配置：temperature: 0.5, maxTokens: 500
+      systemPrompt,
+      contextMessage
+    );
 
     logger.agent('Asker', state.sessionId, 'Question generated', {
       question: result.message,
@@ -61,8 +65,9 @@ ${(state.askedQuestions || []).join('\n')}
       })),
       askedQuestions: [...askedQuestions, result.message],
     };
-  } catch (error: any) {
-    logger.error('Asker node failed', { sessionId: state.sessionId, error: error.message });
+  } catch (error: unknown) {
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    logger.error('Asker node failed', { sessionId: state.sessionId, error: errorMessage });
 
     // 降级：使用简单的默认问题
     const firstMissing = state.missingFields?.[0];

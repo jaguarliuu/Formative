@@ -4,8 +4,8 @@
  */
 
 import { GraphStateType } from '../graph/state';
-import { Stage } from '@/types';
-import { callLLMWithJSON } from '../llm/helper';
+import { Stage, RequirementProfile } from '@/types';
+import { callLLMWithJSONByAgent } from '../llm/helper';
 import promptManager, { PromptType } from '../prompts';
 import logger from '../logger';
 
@@ -27,9 +27,16 @@ interface ExtractorResponse {
 
 /**
  * 简单规则提取（备用方案）
+ *
+ * @param userInput - 用户输入
+ * @param currentProfile - 当前需求画像
+ * @returns 提取的需求信息
  */
-function simpleExtract(userInput: string, currentProfile: any): any {
-  const extracted: any = {};
+function simpleExtract(
+  userInput: string,
+  currentProfile: RequirementProfile
+): Partial<RequirementProfile> {
+  const extracted: Partial<RequirementProfile> = {};
   const input = userInput.toLowerCase();
 
   // 确保 currentProfile 不为空
@@ -110,6 +117,7 @@ export async function extractorNode(state: GraphStateType): Promise<Partial<Grap
           ...currentSummary,
           [Stage.RISK_ANALYSIS]: {
             ...currentSummary[Stage.RISK_ANALYSIS],
+            risks: currentSummary[Stage.RISK_ANALYSIS]?.risks || [],
             selectedApproach: userInput,
           },
         },
@@ -132,7 +140,7 @@ export async function extractorNode(state: GraphStateType): Promise<Partial<Grap
             [Stage.TECH_STACK]: {
               ...currentSummary[Stage.TECH_STACK],
               techStack,
-              userSelected: true,
+              reasoning: currentSummary[Stage.TECH_STACK]?.reasoning || '用户选择',
             },
           },
           missingFields: [],
@@ -163,7 +171,8 @@ ${JSON.stringify(currentProfile, null, 2)}
 3. 不要删除或覆盖已有字段
 `;
 
-    const result = await callLLMWithJSON<ExtractorResponse>(
+    const result = await callLLMWithJSONByAgent<ExtractorResponse>(
+      'extractor', // 使用 extractor 配置：temperature: 0.1, maxTokens: 1000
       systemPrompt,
       contextMessage,
       state.messages.slice(-5) // 保留最近5轮对话作为上下文
@@ -188,14 +197,17 @@ ${JSON.stringify(currentProfile, null, 2)}
       missingFields: result.missingFields,
       // 不传递nextQuestion和options，避免污染状态
     };
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    const errorStack = error instanceof Error ? error.stack : undefined;
+
     logger.error('Extractor LLM call failed - System Error', {
       sessionId: state.sessionId,
-      error: error.message,
-      stack: error.stack,
+      error: errorMessage,
+      stack: errorStack,
     });
 
     // LLM失败时，抛出错误，不要降级
-    throw new Error(`信息提取失败: ${error.message}。请检查LLM配置或稍后重试。`);
+    throw new Error(`信息提取失败: ${errorMessage}。请检查LLM配置或稍后重试。`);
   }
 }
