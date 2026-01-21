@@ -6,6 +6,12 @@ export interface Message {
   options?: OptionChip[];
 }
 
+// Re-export form types
+export * from './form';
+
+// Re-export streaming types
+export * from './streaming';
+
 export interface OptionChip {
   id: string;
   label: string;
